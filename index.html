@@ -7,7 +7,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     
-    <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     
@@ -163,7 +162,7 @@
             <h2>Ingresa tu PIN</h2>
             <p class="sub">Código de 4 dígitos</p>
             <div class="pin-row">
-                <input type="password" class="pin-box" id="p1" maxlength="1" inputmode="numeric" oninput="pinNext(this,'p2')">
+                <input type="password" class="pin-box" id="p1" maxlength="1" inputmode="numeric" autofocus oninput="pinNext(this,'p2')">
                 <input type="password" class="pin-box" id="p2" maxlength="1" inputmode="numeric" oninput="pinNext(this,'p3')">
                 <input type="password" class="pin-box" id="p3" maxlength="1" inputmode="numeric" oninput="pinNext(this,'p4')">
                 <input type="password" class="pin-box" id="p4" maxlength="1" inputmode="numeric" oninput="pinNext(this,'done')">
@@ -350,12 +349,9 @@
             const docSnap = await docRef.get();
             if (docSnap.exists) {
                 storedPinHash = docSnap.data().hash;
-                console.log("✅ Hash cargado desde Firebase");
-            } else {
-                console.log("❌ No se encontró pinConfig");
             }
         } catch (e) {
-            console.log("❌ Error al cargar PIN:", e.message);
+            console.log("Error al cargar PIN");
         }
     }
 
@@ -366,22 +362,10 @@
             snapshot.forEach(doc => {
                 allExpenses.push({ id: doc.id, ...doc.data() });
             });
-            console.log("✅ Gastos cargados:", allExpenses.length);
         } catch (e) {
-            console.log("❌ Error al cargar gastos:", e.message);
+            console.log("Error al cargar gastos");
             allExpenses = [];
         }
-    }
-
-    // ============ DATOS DE PRUEBA ============
-    function getDemoData() {
-        const now = new Date();
-        const today = fmtDate(now);
-        return [
-            { id: 'demo1', amount: 12.50, description: 'Almuerzo menú ejecutivo', date: today, time: '01:15 PM', timestamp: now.getTime() - 3600000 },
-            { id: 'demo2', amount: 3.00, description: 'Pasaje bus', date: today, time: '08:30 AM', timestamp: now.getTime() - 18000000 },
-            { id: 'demo3', amount: 8.00, description: 'Café con pan', date: today, time: '10:00 AM', timestamp: now.getTime() - 14400000 },
-        ];
     }
 
     // ============ UTILIDADES ============
@@ -434,12 +418,10 @@
     async function init() {
         await loadPinFromDB();
         await loadExpensesFromDB();
-        if (allExpenses.length === 0) {
-            allExpenses = getDemoData();
-        }
         updateGreeting();
         refreshAllViews();
         populateMonthFilter();
+        // Asegurar que el teclado se abra siempre
         document.getElementById('p1').focus();
     }
 
@@ -463,10 +445,13 @@
     // ============ PIN ============
     function pinNext(current, nextId) {
         if (current.value.length === 1 && nextId !== 'done') {
-            document.getElementById(nextId).focus();
+            const nextInput = document.getElementById(nextId);
+            nextInput.focus();
+            // Forzar que se muestre el teclado en móviles
+            nextInput.click();
         }
         if (nextId === 'done' && current.value.length === 1) {
-            setTimeout(verificarPin, 150);
+            setTimeout(verificarPin, 200);
         }
     }
 
@@ -481,12 +466,10 @@
         const inputHash = await hashPin(pin);
         
         if (inputHash === storedPinHash) {
-            console.log('✅ PIN correcto');
             showScreen('mainScreen');
             document.getElementById('pinError').classList.remove('show');
             clearPinInputs();
         } else {
-            console.log('❌ PIN incorrecto');
             document.getElementById('pinError').classList.add('show');
             clearPinInputs();
             document.getElementById('p1').focus();
@@ -501,7 +484,11 @@
     function logout() {
         showScreen('pinScreen');
         clearPinInputs();
-        document.getElementById('p1').focus();
+        // Forzar foco para abrir teclado
+        setTimeout(() => {
+            document.getElementById('p1').focus();
+            document.getElementById('p1').click();
+        }, 100);
     }
 
     // ============ NAVEGACIÓN ============
@@ -512,6 +499,7 @@
         document.getElementById(id).classList.add('active');
         
         if (id === 'mainScreen') {
+            updateGreeting();
             updateTodayHero();
             updateTodayList('todayList');
         }
@@ -522,6 +510,12 @@
             clearAllFiltersSilent();
             populateMonthFilter();
             filterExpenses();
+        }
+        if (id === 'pinScreen') {
+            setTimeout(() => {
+                document.getElementById('p1').focus();
+                document.getElementById('p1').click();
+            }, 150);
         }
     }
 
@@ -655,10 +649,12 @@
     function populateMonthFilter() {
         const select = document.getElementById('monthFilter');
         const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        const now = new Date();
         let html = '<option value="">Seleccionar mes</option>';
-        for (let m = 0; m < 12; m++) {
-            const val = `2026-${String(m + 1).padStart(2, '0')}`;
-            html += `<option value="${val}">${months[m]} 2026</option>`;
+        // Mostrar desde enero hasta el mes actual
+        for (let m = 0; m <= now.getMonth(); m++) {
+            const val = `${now.getFullYear()}-${String(m + 1).padStart(2, '0')}`;
+            html += `<option value="${val}">${months[m]} ${now.getFullYear()}</option>`;
         }
         select.innerHTML = html;
     }
@@ -870,7 +866,6 @@
     function closeExpandModal() {
         document.getElementById('expandModal').classList.remove('active');
         document.body.classList.remove('modal-open');
-        modalPage = 0;
     }
 
     function changeModalPage(page) {
@@ -970,7 +965,7 @@
             try {
                 await db.collection("expenses").doc(pendingDel).delete();
             } catch (e) {
-                console.log('Error al eliminar:', e.message);
+                console.log('Error al eliminar');
             }
             allExpenses = allExpenses.filter(e => e.id !== pendingDel);
             refreshAllViews();
@@ -980,7 +975,7 @@
     }
 
     // ============ INICIAR ============
-    setTimeout(init, 500);
+    setTimeout(init, 300);
 </script>
 </body>
 </html>
