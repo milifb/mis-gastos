@@ -143,7 +143,7 @@
         .confirm-overlay.active { display: flex; }
         .confirm-box { background: var(--md-surface); border-radius: var(--radius-large); padding: 24px 20px; text-align: center; max-width: 300px; width: 100%; animation: scaleIn 0.25s; }
         .confirm-box .icon { font-size: 40px; color: var(--md-error); margin-bottom: 8px; }
-        .confirm-box p { font-size: 14px; color: var(--md-on-surface); margin-bottom: 16px; }
+        .confirm-box p { font-size: 14px; color: var(--md-on-surface); margin-bottom: 16px; line-height: 1.4; }
         .confirm-btns { display: flex; gap: 8px; }
         .confirm-btns button { flex: 1; padding: 10px; border-radius: var(--radius-extra-small); border: none; font-weight: 500; cursor: pointer; font-size: 13px; }
         .confirm-btns .cancel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
@@ -156,7 +156,7 @@
 
 <div class="app">
     <!-- PANTALLA PIN -->
-    <div class="screen active" id="pinScreen">
+    <div class="screen" id="pinScreen">
         <div class="pin-card">
             <div class="pin-avatar"><i class="fa-solid fa-lock"></i></div>
             <h2>Ingresa tu PIN</h2>
@@ -173,14 +173,14 @@
     </div>
 
     <!-- PANTALLA PRINCIPAL -->
-    <div class="screen" id="mainScreen">
+    <div class="screen active" id="mainScreen">
         <div class="top-app-bar">
             <div class="avatar"><i class="fa-solid fa-user"></i></div>
             <div class="title-group">
                 <div class="overline" id="saludoHeader">Buenas tardes</div>
                 <h1>Mis Gastos</h1>
             </div>
-            <button class="icon-button" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i></button>
+            <button class="icon-button" onclick="confirmarSalir()"><i class="fa-solid fa-right-from-bracket"></i></button>
         </div>
 
         <div class="hero-container">
@@ -297,14 +297,26 @@
     </div>
 </div>
 
-<!-- CONFIRMACIÓN -->
-<div class="confirm-overlay" id="confirmOverlay">
+<!-- CONFIRMACIÓN ELIMINAR -->
+<div class="confirm-overlay" id="confirmDelOverlay">
     <div class="confirm-box">
         <div class="icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
         <p>¿Estás segura de eliminar este gasto?</p>
         <div class="confirm-btns">
             <button class="cancel" onclick="cancelDel()">Cancelar</button>
             <button class="del" onclick="confirmDel()">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+<!-- CONFIRMACIÓN SALIR -->
+<div class="confirm-overlay" id="confirmLogoutOverlay">
+    <div class="confirm-box">
+        <div class="icon"><i class="fa-solid fa-right-from-bracket"></i></div>
+        <p>¿Estás segura de cerrar sesión?</p>
+        <div class="confirm-btns">
+            <button class="cancel" onclick="cancelLogout()">Cancelar</button>
+            <button class="del" onclick="confirmLogout()">Salir</button>
         </div>
     </div>
 </div>
@@ -332,6 +344,7 @@
     let filteredExpenses = [];
     let storedPinHash = '';
     const SALT = 'salt_secreto_2026';
+    const SESSION_KEY = 'gastos_session_active';
 
     // ============ FUNCIONES DE HASH ============
     async function hashPin(pin) {
@@ -414,15 +427,41 @@
         return sunday;
     }
 
+    // ============ MANEJO DE SESIÓN ============
+    function isSessionActive() {
+        return sessionStorage.getItem(SESSION_KEY) === 'true';
+    }
+
+    function setSessionActive() {
+        sessionStorage.setItem(SESSION_KEY, 'true');
+    }
+
+    function clearSession() {
+        sessionStorage.removeItem(SESSION_KEY);
+    }
+
     // ============ INICIALIZACIÓN ============
     async function init() {
         await loadPinFromDB();
         await loadExpensesFromDB();
-        updateGreeting();
-        refreshAllViews();
-        populateMonthFilter();
-        // Asegurar que el teclado se abra siempre
-        document.getElementById('p1').focus();
+        
+        // Verificar si hay sesión activa
+        if (isSessionActive()) {
+            // Ir directo a la pantalla principal
+            updateGreeting();
+            showScreenDirect('mainScreen');
+            refreshAllViews();
+            populateMonthFilter();
+        } else {
+            // Mostrar pantalla de PIN
+            showScreenDirect('pinScreen');
+            // Forzar foco en el primer input del PIN
+            setTimeout(() => {
+                const p1 = document.getElementById('p1');
+                p1.focus();
+                p1.click();
+            }, 400);
+        }
     }
 
     function updateGreeting() {
@@ -447,7 +486,6 @@
         if (current.value.length === 1 && nextId !== 'done') {
             const nextInput = document.getElementById(nextId);
             nextInput.focus();
-            // Forzar que se muestre el teclado en móviles
             nextInput.click();
         }
         if (nextId === 'done' && current.value.length === 1) {
@@ -466,13 +504,18 @@
         const inputHash = await hashPin(pin);
         
         if (inputHash === storedPinHash) {
+            setSessionActive();
+            updateGreeting();
             showScreen('mainScreen');
             document.getElementById('pinError').classList.remove('show');
             clearPinInputs();
+            populateMonthFilter();
         } else {
             document.getElementById('pinError').classList.add('show');
             clearPinInputs();
-            document.getElementById('p1').focus();
+            const p1 = document.getElementById('p1');
+            p1.focus();
+            p1.click();
             if (navigator.vibrate) navigator.vibrate(150);
         }
     }
@@ -481,22 +524,37 @@
         ['p1', 'p2', 'p3', 'p4'].forEach(id => document.getElementById(id).value = '');
     }
 
-    function logout() {
-        showScreen('pinScreen');
+    // ============ CERRAR SESIÓN ============
+    function confirmarSalir() {
+        document.getElementById('confirmLogoutOverlay').classList.add('active');
+    }
+
+    function cancelLogout() {
+        document.getElementById('confirmLogoutOverlay').classList.remove('active');
+    }
+
+    function confirmLogout() {
+        document.getElementById('confirmLogoutOverlay').classList.remove('active');
+        clearSession();
         clearPinInputs();
-        // Forzar foco para abrir teclado
+        showScreen('pinScreen');
         setTimeout(() => {
-            document.getElementById('p1').focus();
-            document.getElementById('p1').click();
-        }, 100);
+            const p1 = document.getElementById('p1');
+            p1.focus();
+            p1.click();
+        }, 300);
     }
 
     // ============ NAVEGACIÓN ============
-    function showScreen(id) {
+    function showScreenDirect(id) {
         ['pinScreen', 'mainScreen', 'addScreen', 'allScreen'].forEach(s => {
             document.getElementById(s).classList.remove('active');
         });
         document.getElementById(id).classList.add('active');
+    }
+
+    function showScreen(id) {
+        showScreenDirect(id);
         
         if (id === 'mainScreen') {
             updateGreeting();
@@ -513,9 +571,10 @@
         }
         if (id === 'pinScreen') {
             setTimeout(() => {
-                document.getElementById('p1').focus();
-                document.getElementById('p1').click();
-            }, 150);
+                const p1 = document.getElementById('p1');
+                p1.focus();
+                p1.click();
+            }, 300);
         }
     }
 
@@ -651,7 +710,6 @@
         const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
         const now = new Date();
         let html = '<option value="">Seleccionar mes</option>';
-        // Mostrar desde enero hasta el mes actual
         for (let m = 0; m <= now.getMonth(); m++) {
             const val = `${now.getFullYear()}-${String(m + 1).padStart(2, '0')}`;
             html += `<option value="${val}">${months[m]} ${now.getFullYear()}</option>`;
@@ -952,12 +1010,12 @@
     // ============ ELIMINAR ============
     function askDelete(id) {
         pendingDel = id;
-        document.getElementById('confirmOverlay').classList.add('active');
+        document.getElementById('confirmDelOverlay').classList.add('active');
     }
 
     function cancelDel() {
         pendingDel = null;
-        document.getElementById('confirmOverlay').classList.remove('active');
+        document.getElementById('confirmDelOverlay').classList.remove('active');
     }
 
     async function confirmDel() {
@@ -971,7 +1029,7 @@
             refreshAllViews();
             pendingDel = null;
         }
-        document.getElementById('confirmOverlay').classList.remove('active');
+        document.getElementById('confirmDelOverlay').classList.remove('active');
     }
 
     // ============ INICIAR ============
