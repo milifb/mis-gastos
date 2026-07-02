@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mis Gastos</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        :root {
+            --md-primary: #4cbb17;
+            --md-on-primary: #ffffff;
+            --md-primary-container: #d7f5c0;
+            --md-on-primary-container: #0f3300;
+            --md-secondary: #558b2f;
+            --md-secondary-container: #d7f5c0;
+            --md-on-secondary-container: #0f3300;
+            --md-surface: #fdfcf8;
+            --md-surface-container: #f2f7ef;
+            --md-on-surface: #1a1c18;
+            --md-on-surface-variant: #43483e;
+            --md-outline: #72796c;
+            --md-outline-variant: #c2c8ba;
+            --md-error: #ba1a1a;
+            --md-error-container: #ffdad6;
+            --elevation-1: 0 1px 2px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.12);
+            --elevation-2: 0 1px 2px rgba(0,0,0,0.08), 0 2px 6px rgba(0,0,0,0.10);
+            --elevation-3: 0 4px 8px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.12);
+            --radius-extra-large: 28px;
+            --radius-large: 20px;
+            --radius-medium: 16px;
+            --radius-small: 12px;
+            --radius-extra-small: 8px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Roboto', sans-serif; background: var(--md-surface-container); min-height: 100vh; display: flex; justify-content: center; padding: 16px; color: var(--md-on-surface); }
+        body.modal-open { overflow: hidden; }
+        .app { width: 100%; max-width: 412px; display: flex; flex-direction: column; gap: 14px; padding-bottom: 20px; }
+        .screen { display: none; flex-direction: column; gap: 14px; }
+        .screen.active { display: flex; }
+
+        .pin-card { background: var(--md-surface); border-radius: var(--radius-extra-large); padding: 36px 24px; text-align: center; box-shadow: var(--elevation-2); margin-top: 40px; }
+        .pin-avatar { width: 72px; height: 72px; border-radius: 50%; background: var(--md-primary-container); margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; font-size: 28px; color: var(--md-on-primary-container); }
+        .pin-card h2 { font-size: 20px; color: var(--md-on-surface); margin-bottom: 4px; font-weight: 500; }
+        .pin-card .sub { font-size: 13px; color: var(--md-on-surface-variant); margin-bottom: 24px; }
+        .pin-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 8px; }
+        .pin-box { width: 46px; height: 54px; border: 1.5px solid var(--md-outline-variant); border-radius: var(--radius-extra-small); text-align: center; font-size: 22px; font-weight: 500; color: var(--md-on-surface); background: transparent; transition: 0.2s; }
+        .pin-box:focus { border-color: var(--md-primary); border-width: 2px; outline: none; }
+        .pin-error { color: var(--md-error); font-size: 12px; min-height: 18px; margin-bottom: 6px; opacity: 0; transition: 0.3s; }
+        .pin-error.show { opacity: 1; }
+        .pin-submit { width: 100%; padding: 13px; background: var(--md-primary); color: var(--md-on-primary); border: none; border-radius: var(--radius-large); font-size: 15px; font-weight: 500; cursor: pointer; transition: 0.2s; box-shadow: var(--elevation-1); }
+        .pin-submit:active { background: #3ea013; }
+
+        .top-app-bar { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
+        .top-app-bar .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--md-primary-container); display: flex; align-items: center; justify-content: center; color: var(--md-on-primary-container); font-size: 20px; }
+        .top-app-bar .title-group { flex: 1; }
+        .top-app-bar .overline { font-size: 11px; font-weight: 500; color: var(--md-on-surface-variant); }
+        .top-app-bar h1 { font-size: 22px; font-weight: 500; color: var(--md-on-surface); }
+        .icon-button { width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; color: var(--md-on-surface-variant); font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .icon-button:active { background: rgba(76,187,23,0.12); }
+
+        .hero-container { background: var(--md-primary-container); border-radius: var(--radius-extra-large); padding: 28px 24px; position: relative; overflow: hidden; }
+        .hero-container::after { content: ''; position: absolute; top: -40px; right: -30px; width: 140px; height: 140px; background: rgba(76,187,23,0.10); border-radius: 50%; }
+        .hero-container .label-medium { font-size: 12px; font-weight: 500; color: var(--md-on-primary-container); opacity: 0.8; position: relative; z-index: 1; }
+        .hero-container .display-small { font-size: 38px; font-weight: 400; color: var(--md-on-primary-container); margin-top: 4px; position: relative; z-index: 1; }
+        .hero-container .chip-small { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 6px 14px; background: rgba(15,51,0,0.08); border-radius: 20px; font-size: 12px; color: var(--md-on-primary-container); position: relative; z-index: 1; }
+
+        .button-filled { width: 100%; padding: 16px 24px; border: none; border-radius: var(--radius-large); font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .button-filled.primary { background: var(--md-primary); color: var(--md-on-primary); box-shadow: var(--elevation-1); }
+        .button-filled.primary:active { background: #3ea013; }
+        .button-filled.tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+        .button-filled.tonal:active { background: #c8f0a8; }
+        .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+        .card-elevated { background: var(--md-surface); border-radius: var(--radius-medium); box-shadow: var(--elevation-1); overflow: hidden; }
+        .list-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--md-outline-variant); }
+        .list-item:last-child { border-bottom: none; }
+        .list-item .leading-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--md-primary-container); display: flex; align-items: center; justify-content: center; color: var(--md-on-primary-container); font-size: 18px; flex-shrink: 0; }
+        .list-item .content { flex: 1; min-width: 0; }
+        .list-item .content .title { font-size: 15px; font-weight: 400; color: var(--md-on-surface); word-break: break-word; line-height: 1.4; }
+        .list-item .content .subtitle { font-size: 12px; color: var(--md-on-surface-variant); margin-top: 2px; }
+        .list-item .trailing { font-size: 15px; font-weight: 500; color: var(--md-on-surface-variant); flex-shrink: 0; }
+        .list-item .icon-trailing { width: 32px; height: 32px; border-radius: 50%; border: none; background: transparent; color: var(--md-on-surface-variant); cursor: pointer; font-size: 16px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .list-item .icon-trailing:active { background: var(--md-error-container); color: var(--md-error); }
+
+        .empty-msg { text-align: center; color: var(--md-on-surface-variant); font-size: 13px; padding: 20px; }
+
+        .add-row { display: flex; gap: 8px; align-items: center; padding: 8px; }
+        .text-field-outlined { padding: 12px 14px; border: 1.5px solid var(--md-outline-variant); border-radius: var(--radius-extra-small); font-size: 14px; color: var(--md-on-surface); background: transparent; outline: none; width: 100%; }
+        .text-field-outlined:focus { border-color: var(--md-primary); }
+        .text-field-outlined.error { border-color: var(--md-error); }
+        .amount-field { width: 90px; flex-shrink: 0; }
+        .fab-small { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: 18px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .fab-small:active { background: #c8f0a8; }
+        .text-button-full { width: 100%; padding: 12px; border: 2px dashed var(--md-outline-variant); border-radius: var(--radius-extra-small); font-size: 13px; font-weight: 500; cursor: pointer; background: transparent; color: var(--md-on-surface-variant); margin-top: 4px; }
+        .text-button-full:active { border-color: var(--md-primary); color: var(--md-primary); }
+
+        .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .chip { padding: 8px 16px; border-radius: 20px; border: 1px solid var(--md-outline-variant); background: transparent; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--md-on-surface-variant); }
+        .chip.active { background: var(--md-primary-container); border-color: var(--md-primary-container); color: var(--md-on-primary-container); font-weight: 600; }
+        .chip:active { transform: scale(0.95); }
+
+        .filter-row { display: flex; gap: 8px; align-items: center; }
+        .select-outlined { padding: 12px 14px; border: 1.5px solid var(--md-outline-variant); border-radius: var(--radius-extra-small); font-size: 14px; background: transparent; outline: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='%2343483e'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; cursor: pointer; flex: 1; }
+        .select-outlined.small { max-width: 160px; flex: none; }
+        .btn-sm { padding: 10px 14px; border-radius: var(--radius-extra-small); font-size: 12px; font-weight: 500; cursor: pointer; border: none; }
+        .btn-sm.primary { background: var(--md-primary); color: var(--md-on-primary); }
+        .btn-sm.outline { background: transparent; border: 1.5px solid var(--md-outline-variant); color: var(--md-on-surface-variant); }
+        .btn-sm:active { transform: scale(0.95); }
+
+        .total-container { background: var(--md-primary-container); border-radius: var(--radius-medium); padding: 18px; text-align: center; position: relative; }
+        .total-container .label-small { font-size: 11px; font-weight: 500; color: var(--md-on-primary-container); text-transform: uppercase; opacity: 0.8; }
+        .total-container .headline-medium { font-size: 28px; font-weight: 400; color: var(--md-on-primary-container); margin-top: 2px; }
+        .btn-expand-total { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 12px; background: rgba(15,51,0,0.08); border: none; border-radius: 20px; color: var(--md-on-primary-container); font-size: 11px; cursor: pointer; }
+        .btn-expand-total:active { background: rgba(15,51,0,0.15); }
+
+        .month-header { padding: 10px 16px; font-size: 12px; font-weight: 500; color: var(--md-on-surface-variant); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--md-outline-variant); }
+        .month-header .total-text { font-size: 12px; color: var(--md-primary); font-weight: 600; }
+
+        .pagination { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 12px; }
+        .pagination button { padding: 8px 14px; border-radius: 20px; border: 1.5px solid var(--md-primary); background: transparent; color: var(--md-primary); font-size: 12px; cursor: pointer; }
+        .pagination button:disabled { opacity: 0.3; }
+        .pagination button:active { background: var(--md-primary-container); }
+        .pagination span { font-size: 12px; color: var(--md-on-surface-variant); }
+
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
+        .modal-overlay.active { display: flex; }
+        .modal-content { background: var(--md-surface); border-radius: var(--radius-extra-large); width: 100%; max-width: 412px; max-height: 85vh; display: flex; flex-direction: column; animation: scaleIn 0.25s; box-shadow: var(--elevation-3); }
+        @keyframes scaleIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--md-outline-variant); }
+        .modal-header h3 { font-size: 16px; font-weight: 500; }
+        .modal-body { padding: 16px; overflow-y: auto; flex: 1; }
+        .modal-total-section { padding: 14px 16px; background: var(--md-primary-container); border-radius: var(--radius-medium); margin: 0 16px 12px; text-align: center; }
+        .modal-total-section .lbl { font-size: 11px; color: var(--md-on-primary-container); opacity: 0.8; }
+        .modal-total-section .val { font-size: 22px; font-weight: 400; color: var(--md-on-primary-container); }
+
+        .confirm-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2000; align-items: center; justify-content: center; padding: 20px; }
+        .confirm-overlay.active { display: flex; }
+        .confirm-box { background: var(--md-surface); border-radius: var(--radius-large); padding: 24px 20px; text-align: center; max-width: 300px; width: 100%; animation: scaleIn 0.25s; }
+        .confirm-box .icon { font-size: 40px; color: var(--md-error); margin-bottom: 8px; }
+        .confirm-box p { font-size: 14px; color: var(--md-on-surface); margin-bottom: 16px; }
+        .confirm-btns { display: flex; gap: 8px; }
+        .confirm-btns button { flex: 1; padding: 10px; border-radius: var(--radius-extra-small); border: none; font-weight: 500; cursor: pointer; font-size: 13px; }
+        .confirm-btns .cancel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+        .confirm-btns .del { background: var(--md-error); color: #fff; }
+
+        .section-header { font-size: 16px; font-weight: 500; color: var(--md-on-surface); }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <!-- PANTALLA PIN -->
+    <div class="screen active" id="pinScreen">
+        <div class="pin-card">
+            <div class="pin-avatar"><i class="fa-solid fa-lock"></i></div>
+            <h2>Ingresa tu PIN</h2>
+            <p class="sub">Código de 4 dígitos</p>
+            <div class="pin-row">
+                <input type="password" class="pin-box" id="p1" maxlength="1" inputmode="numeric" oninput="pinNext(this,'p2')">
+                <input type="password" class="pin-box" id="p2" maxlength="1" inputmode="numeric" oninput="pinNext(this,'p3')">
+                <input type="password" class="pin-box" id="p3" maxlength="1" inputmode="numeric" oninput="pinNext(this,'p4')">
+                <input type="password" class="pin-box" id="p4" maxlength="1" inputmode="numeric" oninput="pinNext(this,'done')">
+            </div>
+            <div class="pin-error" id="pinError">PIN incorrecto, intenta de nuevo</div>
+            <button class="pin-submit" onclick="verificarPin()"><i class="fa-solid fa-arrow-right-to-bracket"></i> &nbsp;Ingresar</button>
+        </div>
+    </div>
+
+    <!-- PANTALLA PRINCIPAL -->
+    <div class="screen" id="mainScreen">
+        <div class="top-app-bar">
+            <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            <div class="title-group">
+                <div class="overline" id="saludoHeader">Buenas tardes</div>
+                <h1>Mis Gastos</h1>
+            </div>
+            <button class="icon-button" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i></button>
+        </div>
+
+        <div class="hero-container">
+            <div class="label-medium">TOTAL GASTADO HOY</div>
+            <div class="display-small" id="heroTotal">S/. 0.00</div>
+            <div class="chip-small" id="heroCount"><i class="fa-solid fa-receipt"></i> 0 movimientos</div>
+        </div>
+
+        <div class="button-row">
+            <button class="button-filled primary" onclick="showAddExpenses()"><i class="fa-solid fa-plus"></i> Agregar gasto</button>
+            <button class="button-filled tonal" onclick="showAllExpenses()"><i class="fa-solid fa-chart-pie"></i> Historial</button>
+        </div>
+
+        <div class="card-elevated">
+            <div style="padding:12px 16px;border-bottom:1px solid var(--md-outline-variant);">
+                <span class="section-header"><i class="fa-solid fa-clock-rotate-left" style="color:var(--md-primary);margin-right:6px;"></i>Movimientos de hoy</span>
+            </div>
+            <div id="todayList"><div class="empty-msg">Sin gastos registrados hoy</div></div>
+        </div>
+    </div>
+
+    <!-- PANTALLA AGREGAR GASTOS -->
+    <div class="screen" id="addScreen">
+        <div class="top-app-bar">
+            <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            <div class="title-group"><div class="overline">Nuevo registro</div><h1>Agregar Gastos</h1></div>
+            <button class="icon-button" onclick="goBack()"><i class="fa-solid fa-arrow-left"></i></button>
+        </div>
+
+        <div class="card-elevated">
+            <div style="padding:12px 16px;border-bottom:1px solid var(--md-outline-variant);">
+                <span class="section-header"><i class="fa-solid fa-pen-to-square" style="color:var(--md-primary);margin-right:6px;"></i>Nuevo registro</span>
+            </div>
+            <div id="formRows">
+                <div class="add-row">
+                    <input type="number" class="text-field-outlined amount-field" placeholder="0.00" step="0.01" oninput="clearFieldError(this)">
+                    <input type="text" class="text-field-outlined" placeholder="Descripción..." oninput="clearFieldError(this)">
+                    <button class="fab-small" onclick="delFormRow(this)" style="visibility:hidden;"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+            <div style="padding:0 8px 8px;">
+                <button class="text-button-full" onclick="addFormRow()"><i class="fa-solid fa-plus"></i> Agregar otra fila</button>
+            </div>
+        </div>
+        <button class="button-filled primary" onclick="saveFormExpenses()"><i class="fa-solid fa-floppy-disk"></i> Guardar gastos</button>
+
+        <div class="card-elevated">
+            <div style="padding:12px 16px;border-bottom:1px solid var(--md-outline-variant);">
+                <span class="section-header"><i class="fa-solid fa-clock" style="color:var(--md-primary);margin-right:6px;"></i>Registrados hoy</span>
+            </div>
+            <div id="addTodayList"><div class="empty-msg">Aún no has registrado nada hoy</div></div>
+        </div>
+    </div>
+
+    <!-- PANTALLA HISTORIAL -->
+    <div class="screen" id="allScreen">
+        <div class="top-app-bar">
+            <div class="avatar"><i class="fa-solid fa-user"></i></div>
+            <div class="title-group"><div class="overline">Consulta</div><h1>Historial</h1></div>
+            <button class="icon-button" onclick="goBack()"><i class="fa-solid fa-arrow-left"></i></button>
+        </div>
+
+        <div class="card-elevated">
+            <div style="padding:16px;">
+                <div class="chip-row" id="filterChips" style="margin-bottom:12px;">
+                    <span class="chip active" data-filter="today">Hoy</span>
+                    <span class="chip" data-filter="week">Esta semana</span>
+                    <span class="chip" data-filter="month">Este mes</span>
+                    <span class="chip" data-filter="all">Todo</span>
+                </div>
+                <div class="filter-row" style="margin-bottom:8px;">
+                    <input type="date" class="text-field-outlined" id="rangeFrom" style="flex:1;">
+                    <span style="color:var(--md-on-surface-variant);font-size:12px;">a</span>
+                    <input type="date" class="text-field-outlined" id="rangeTo" style="flex:1;">
+                    <button class="btn-sm primary" onclick="filterByRange()"><i class="fa-solid fa-magnifying-glass"></i></button>
+                </div>
+                <div class="filter-row">
+                    <select class="select-outlined small" id="monthFilter" onchange="filterByMonth()">
+                        <option value="">Seleccionar mes</option>
+                    </select>
+                    <button class="btn-sm outline" id="btnClearFilter" onclick="clearAllFilters()" style="display:none;"><i class="fa-solid fa-broom"></i> Limpiar filtro</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="total-container">
+            <div class="label-small" id="totalLabel">Total de hoy</div>
+            <div class="headline-medium" id="allTotal">S/. 0.00</div>
+            <button class="btn-expand-total" id="btnExpandTotal" onclick="openExpandModal()" style="display:none;">
+                <i class="fa-solid fa-up-right-and-down-left-from-center"></i> Ampliar
+            </button>
+        </div>
+
+        <div class="card-elevated">
+            <div id="allList" style="max-height:350px;overflow-y:auto;"><div class="empty-msg">Selecciona un filtro</div></div>
+            <div class="pagination" id="pagination" style="display:none;padding:12px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL AMPLIADO -->
+<div class="modal-overlay" id="expandModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modalTitle">Detalle de gastos</h3>
+            <button class="icon-button" onclick="closeExpandModal()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="modal-total-section">
+            <div class="lbl" id="modalTotalLabel">Total</div>
+            <div class="val" id="modalTotalVal">S/. 0.00</div>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+        <div class="pagination" id="modalPagination" style="display:none;padding:12px;"></div>
+    </div>
+</div>
+
+<!-- CONFIRMACIÓN -->
+<div class="confirm-overlay" id="confirmOverlay">
+    <div class="confirm-box">
+        <div class="icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <p>¿Estás segura de eliminar este gasto?</p>
+        <div class="confirm-btns">
+            <button class="cancel" onclick="cancelDel()">Cancelar</button>
+            <button class="del" onclick="confirmDel()">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============ CONFIGURACIÓN FIREBASE ============
+    const firebaseConfig = {
+        apiKey: "AIzaSyAghr6-rJRQ69q7U0M29lTf5v0OU2kI3Y0",
+        authDomain: "mis-gastos-app-4dcc1.firebaseapp.com",
+        projectId: "mis-gastos-app-4dcc1",
+        storageBucket: "mis-gastos-app-4dcc1.firebasestorage.app",
+        messagingSenderId: "426486716426",
+        appId: "1:426486716426:web:0f013eb16a9d029692a7f3"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    // ============ VARIABLES GLOBALES ============
+    let allExpenses = [];
+    let pendingDel = null;
+    let currentFilter = 'today';
+    let allPage = 0;
+    let modalPage = 0;
+    let filteredExpenses = [];
+    let storedPinHash = '';
+    const SALT = 'salt_secreto_2026';
+
+    // ============ FUNCIONES DE HASH ============
+    async function hashPin(pin) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(pin + SALT);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // ============ CARGAR DATOS DESDE FIREBASE ============
+    async function loadPinFromDB() {
+        try {
+            const docRef = db.collection("config").doc("pinConfig");
+            const docSnap = await docRef.get();
+            if (docSnap.exists) {
+                storedPinHash = docSnap.data().hash;
+                console.log("✅ Hash cargado desde Firebase");
+            } else {
+                console.log("❌ No se encontró pinConfig");
+            }
+        } catch (e) {
+            console.log("❌ Error al cargar PIN:", e.message);
+        }
+    }
+
+    async function loadExpensesFromDB() {
+        try {
+            const snapshot = await db.collection("expenses").orderBy("timestamp", "desc").get();
+            allExpenses = [];
+            snapshot.forEach(doc => {
+                allExpenses.push({ id: doc.id, ...doc.data() });
+            });
+            console.log("✅ Gastos cargados:", allExpenses.length);
+        } catch (e) {
+            console.log("❌ Error al cargar gastos:", e.message);
+            allExpenses = [];
+        }
+    }
+
+    // ============ DATOS DE PRUEBA ============
+    function getDemoData() {
+        const now = new Date();
+        const today = fmtDate(now);
+        return [
+            { id: 'demo1', amount: 12.50, description: 'Almuerzo menú ejecutivo', date: today, time: '01:15 PM', timestamp: now.getTime() - 3600000 },
+            { id: 'demo2', amount: 3.00, description: 'Pasaje bus', date: today, time: '08:30 AM', timestamp: now.getTime() - 18000000 },
+            { id: 'demo3', amount: 8.00, description: 'Café con pan', date: today, time: '10:00 AM', timestamp: now.getTime() - 14400000 },
+        ];
+    }
+
+    // ============ UTILIDADES ============
+    function fmtDate(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatTime(date) {
+        let hours = date.getHours();
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12;
+        if (hours === 0) hours = 12;
+        return `${String(hours).padStart(2, '0')}:${minutes} ${ampm}`;
+    }
+
+    function getTodayStr() {
+        return fmtDate(new Date());
+    }
+
+    function fmtDateDisplay(dateStr) {
+        const [y, m, d] = dateStr.split('-');
+        return `${d}/${m}/${y.slice(2)}`;
+    }
+
+    function getMonthName(dateStr) {
+        const [y, m] = dateStr.split('-');
+        const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        return `${months[parseInt(m) - 1]} ${y}`;
+    }
+
+    function getMonday(d) {
+        const date = new Date(d);
+        const day = date.getDay();
+        const diff = date.getDate() - day + (day === 0 ? -6 : 1);
+        date.setDate(diff);
+        date.setHours(0, 0, 0, 0);
+        return date;
+    }
+
+    function getSunday(d) {
+        const monday = getMonday(d);
+        const sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+        sunday.setHours(23, 59, 59, 999);
+        return sunday;
+    }
+
+    // ============ INICIALIZACIÓN ============
+    async function init() {
+        await loadPinFromDB();
+        await loadExpensesFromDB();
+        if (allExpenses.length === 0) {
+            allExpenses = getDemoData();
+        }
+        updateGreeting();
+        refreshAllViews();
+        populateMonthFilter();
+        document.getElementById('p1').focus();
+    }
+
+    function updateGreeting() {
+        const hour = new Date().getHours();
+        let greeting = 'Buenas noches';
+        if (hour >= 6 && hour < 12) greeting = 'Buenos días';
+        else if (hour >= 12 && hour < 18) greeting = 'Buenas tardes';
+        document.getElementById('saludoHeader').textContent = greeting;
+    }
+
+    function refreshAllViews() {
+        updateTodayHero();
+        updateTodayList('todayList');
+        updateTodayList('addTodayList');
+        if (document.getElementById('allScreen').classList.contains('active')) {
+            filterExpenses();
+        }
+    }
+
+    // ============ PIN ============
+    function pinNext(current, nextId) {
+        if (current.value.length === 1 && nextId !== 'done') {
+            document.getElementById(nextId).focus();
+        }
+        if (nextId === 'done' && current.value.length === 1) {
+            setTimeout(verificarPin, 150);
+        }
+    }
+
+    async function verificarPin() {
+        const pin = document.getElementById('p1').value +
+                    document.getElementById('p2').value +
+                    document.getElementById('p3').value +
+                    document.getElementById('p4').value;
+        
+        if (pin.length < 4) return;
+        
+        const inputHash = await hashPin(pin);
+        
+        if (inputHash === storedPinHash) {
+            console.log('✅ PIN correcto');
+            showScreen('mainScreen');
+            document.getElementById('pinError').classList.remove('show');
+            clearPinInputs();
+        } else {
+            console.log('❌ PIN incorrecto');
+            document.getElementById('pinError').classList.add('show');
+            clearPinInputs();
+            document.getElementById('p1').focus();
+            if (navigator.vibrate) navigator.vibrate(150);
+        }
+    }
+
+    function clearPinInputs() {
+        ['p1', 'p2', 'p3', 'p4'].forEach(id => document.getElementById(id).value = '');
+    }
+
+    function logout() {
+        showScreen('pinScreen');
+        clearPinInputs();
+        document.getElementById('p1').focus();
+    }
+
+    // ============ NAVEGACIÓN ============
+    function showScreen(id) {
+        ['pinScreen', 'mainScreen', 'addScreen', 'allScreen'].forEach(s => {
+            document.getElementById(s).classList.remove('active');
+        });
+        document.getElementById(id).classList.add('active');
+        
+        if (id === 'mainScreen') {
+            updateTodayHero();
+            updateTodayList('todayList');
+        }
+        if (id === 'addScreen') {
+            updateTodayList('addTodayList');
+        }
+        if (id === 'allScreen') {
+            clearAllFiltersSilent();
+            populateMonthFilter();
+            filterExpenses();
+        }
+    }
+
+    function showAddExpenses() { showScreen('addScreen'); }
+    function showAllExpenses() { showScreen('allScreen'); }
+    function goBack() { showScreen('mainScreen'); }
+
+    // ============ HOY ============
+    function getTodayExpenses() {
+        const today = getTodayStr();
+        return allExpenses.filter(e => e.date === today);
+    }
+
+    function updateTodayHero() {
+        const todayExpenses = getTodayExpenses();
+        const total = todayExpenses.reduce((sum, e) => sum + e.amount, 0);
+        document.getElementById('heroTotal').textContent = `S/. ${total.toFixed(2)}`;
+        document.getElementById('heroCount').innerHTML = `<i class="fa-solid fa-receipt"></i> ${todayExpenses.length} movimientos`;
+    }
+
+    function updateTodayList(listId) {
+        const todayExpenses = getTodayExpenses();
+        todayExpenses.sort((a, b) => b.timestamp - a.timestamp);
+        const container = document.getElementById(listId);
+        const showDelete = (listId === 'todayList' || listId === 'addTodayList');
+        
+        if (todayExpenses.length === 0) {
+            container.innerHTML = '<div class="empty-msg">Sin gastos registrados hoy</div>';
+            return;
+        }
+        
+        container.innerHTML = todayExpenses.map(e => `
+            <div class="list-item">
+                <div class="leading-icon"><i class="fa-solid fa-receipt"></i></div>
+                <div class="content">
+                    <div class="title">${e.description}</div>
+                    <div class="subtitle"><i class="fa-regular fa-clock"></i> ${e.time}</div>
+                </div>
+                <div class="trailing">S/. ${e.amount.toFixed(2)}</div>
+                ${showDelete ? `<button class="icon-trailing" onclick="askDelete('${e.id}')"><i class="fa-solid fa-xmark"></i></button>` : ''}
+            </div>
+        `).join('');
+    }
+
+    // ============ AGREGAR GASTOS ============
+    function addFormRow() {
+        const container = document.getElementById('formRows');
+        const div = document.createElement('div');
+        div.className = 'add-row';
+        div.innerHTML = `
+            <input type="number" class="text-field-outlined amount-field" placeholder="0.00" step="0.01" oninput="clearFieldError(this)">
+            <input type="text" class="text-field-outlined" placeholder="Descripción..." oninput="clearFieldError(this)">
+            <button class="fab-small" onclick="delFormRow(this)"><i class="fa-solid fa-xmark"></i></button>
+        `;
+        container.appendChild(div);
+        div.querySelector('.amount-field').focus();
+    }
+
+    function delFormRow(btn) {
+        const container = document.getElementById('formRows');
+        if (container.children.length > 1) {
+            btn.closest('.add-row').remove();
+        }
+    }
+
+    function clearFieldError(input) {
+        input.classList.remove('error');
+    }
+
+    async function saveFormExpenses() {
+        const rows = document.querySelectorAll('#formRows .add-row');
+        const today = getTodayStr();
+        const time = formatTime(new Date());
+        const timestamp = Date.now();
+        let hasError = false;
+
+        rows.forEach(row => {
+            const amountInput = row.querySelector('.amount-field');
+            const descInput = row.querySelectorAll('.text-field-outlined')[1];
+            const amount = parseFloat(amountInput.value);
+            const desc = descInput.value.trim();
+
+            if (!amount || amount <= 0 || !desc) {
+                if (!amount || amount <= 0) amountInput.classList.add('error');
+                if (!desc) descInput.classList.add('error');
+                hasError = true;
+            }
+        });
+
+        if (hasError) return;
+
+        let savedCount = 0;
+        for (const row of rows) {
+            const amount = parseFloat(row.querySelector('.amount-field').value);
+            const desc = row.querySelectorAll('.text-field-outlined')[1].value.trim();
+            
+            if (amount && amount > 0 && desc) {
+                const expense = {
+                    amount: amount,
+                    description: desc,
+                    date: today,
+                    time: time,
+                    timestamp: timestamp + savedCount
+                };
+                
+                try {
+                    const docRef = await db.collection("expenses").add(expense);
+                    expense.id = docRef.id;
+                } catch (e) {
+                    expense.id = 'local_' + Date.now() + Math.random().toString(36).slice(2, 9);
+                }
+                
+                allExpenses.unshift(expense);
+                savedCount++;
+            }
+        }
+
+        if (savedCount > 0) {
+            document.getElementById('formRows').innerHTML = `
+                <div class="add-row">
+                    <input type="number" class="text-field-outlined amount-field" placeholder="0.00" step="0.01" oninput="clearFieldError(this)">
+                    <input type="text" class="text-field-outlined" placeholder="Descripción..." oninput="clearFieldError(this)">
+                    <button class="fab-small" onclick="delFormRow(this)" style="visibility:hidden;"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            `;
+            refreshAllViews();
+        }
+    }
+
+    // ============ HISTORIAL ============
+    function populateMonthFilter() {
+        const select = document.getElementById('monthFilter');
+        const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        let html = '<option value="">Seleccionar mes</option>';
+        for (let m = 0; m < 12; m++) {
+            const val = `2026-${String(m + 1).padStart(2, '0')}`;
+            html += `<option value="${val}">${months[m]} 2026</option>`;
+        }
+        select.innerHTML = html;
+    }
+
+    function clearAllFiltersSilent() {
+        document.getElementById('monthFilter').value = '';
+        document.getElementById('rangeFrom').value = '';
+        document.getElementById('rangeTo').value = '';
+        currentFilter = 'today';
+        allPage = 0;
+        modalPage = 0;
+        document.querySelectorAll('#filterChips .chip').forEach(c => c.classList.remove('active'));
+        const todayChip = document.querySelector('#filterChips .chip[data-filter="today"]');
+        if (todayChip) todayChip.classList.add('active');
+        document.getElementById('btnClearFilter').style.display = 'none';
+    }
+
+    document.getElementById('filterChips').addEventListener('click', function(e) {
+        if (e.target.classList.contains('chip')) {
+            const filter = e.target.dataset.filter;
+            currentFilter = filter;
+            
+            document.querySelectorAll('#filterChips .chip').forEach(c => c.classList.remove('active'));
+            e.target.classList.add('active');
+            
+            if (filter !== 'customMonth') document.getElementById('monthFilter').value = '';
+            if (filter !== 'range') {
+                document.getElementById('rangeFrom').value = '';
+                document.getElementById('rangeTo').value = '';
+            }
+            
+            allPage = 0;
+            modalPage = 0;
+            document.getElementById('btnClearFilter').style.display = filter === 'today' ? 'none' : 'inline-block';
+            filterExpenses();
+        }
+    });
+
+    function filterByMonth() {
+        const val = document.getElementById('monthFilter').value;
+        if (!val) return;
+        currentFilter = 'customMonth';
+        document.querySelectorAll('#filterChips .chip').forEach(c => c.classList.remove('active'));
+        document.getElementById('btnClearFilter').style.display = 'inline-block';
+        filterExpenses();
+    }
+
+    function filterByRange() {
+        const from = document.getElementById('rangeFrom').value;
+        const to = document.getElementById('rangeTo').value;
+        if (!from || !to) return;
+        currentFilter = 'range';
+        document.querySelectorAll('#filterChips .chip').forEach(c => c.classList.remove('active'));
+        document.getElementById('btnClearFilter').style.display = 'inline-block';
+        filterExpenses();
+    }
+
+    function clearAllFilters() {
+        clearAllFiltersSilent();
+        filterExpenses();
+    }
+
+    function groupByMonth(expenses) {
+        const grouped = {};
+        expenses.forEach(e => {
+            const monthKey = e.date.slice(0, 7);
+            if (!grouped[monthKey]) grouped[monthKey] = [];
+            grouped[monthKey].push(e);
+        });
+        return grouped;
+    }
+
+    function filterExpenses() {
+        const now = new Date();
+        const today = getTodayStr();
+        let label = '';
+
+        switch (currentFilter) {
+            case 'today':
+                filteredExpenses = allExpenses.filter(e => e.date === today);
+                label = 'Total de hoy';
+                break;
+            case 'week':
+                const monday = getMonday(now);
+                const sunday = getSunday(now);
+                const mondayStr = fmtDate(monday);
+                const sundayStr = fmtDate(sunday);
+                filteredExpenses = allExpenses.filter(e => e.date >= mondayStr && e.date <= sundayStr);
+                label = `Total de esta semana`;
+                break;
+            case 'month':
+                const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                filteredExpenses = allExpenses.filter(e => e.date.startsWith(currentMonth));
+                label = `Total de ${getMonthName(currentMonth)}`;
+                break;
+            case 'all':
+                filteredExpenses = [...allExpenses];
+                label = 'Total general';
+                break;
+            case 'customMonth':
+                const monthVal = document.getElementById('monthFilter').value;
+                if (monthVal) {
+                    filteredExpenses = allExpenses.filter(e => e.date.startsWith(monthVal));
+                    label = `Total de ${getMonthName(monthVal)}`;
+                } else {
+                    filteredExpenses = [];
+                    label = 'Total';
+                }
+                break;
+            case 'range':
+                const from = document.getElementById('rangeFrom').value;
+                const to = document.getElementById('rangeTo').value;
+                if (from && to) {
+                    filteredExpenses = allExpenses.filter(e => e.date >= from && e.date <= to);
+                    label = `Total del período`;
+                } else {
+                    filteredExpenses = [];
+                    label = 'Total';
+                }
+                break;
+            default:
+                filteredExpenses = [...allExpenses];
+                label = 'Total';
+        }
+
+        filteredExpenses.sort((a, b) => b.timestamp - a.timestamp);
+        const total = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
+
+        document.getElementById('totalLabel').textContent = label;
+        document.getElementById('allTotal').textContent = `S/. ${total.toFixed(2)}`;
+        document.getElementById('btnExpandTotal').style.display = filteredExpenses.length > 0 ? 'flex' : 'none';
+
+        const list = document.getElementById('allList');
+        const pagination = document.getElementById('pagination');
+
+        if (currentFilter === 'all') {
+            const grouped = groupByMonth(filteredExpenses);
+            const months = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+            const totalPages = Math.ceil(months.length / 2);
+            const startIdx = allPage * 2;
+            const endIdx = Math.min(startIdx + 2, months.length);
+            const visibleMonths = months.slice(startIdx, endIdx);
+
+            if (visibleMonths.length === 0) {
+                list.innerHTML = '<div class="empty-msg">No hay gastos</div>';
+                pagination.style.display = 'none';
+                return;
+            }
+
+            let html = '';
+            visibleMonths.forEach(monthKey => {
+                const monthTotal = grouped[monthKey].reduce((sum, e) => sum + e.amount, 0);
+                html += `<div class="month-header">${getMonthName(monthKey)}<span class="total-text">TOTAL: S/. ${monthTotal.toFixed(2)}</span></div>`;
+                html += grouped[monthKey].map(e => `
+                    <div class="list-item">
+                        <div class="leading-icon"><i class="fa-solid fa-receipt"></i></div>
+                        <div class="content">
+                            <div class="title">${e.description}</div>
+                            <div class="subtitle"><i class="fa-regular fa-calendar"></i> ${fmtDateDisplay(e.date)} · <i class="fa-regular fa-clock"></i> ${e.time}</div>
+                        </div>
+                        <div class="trailing">S/. ${e.amount.toFixed(2)}</div>
+                    </div>
+                `).join('');
+            });
+            list.innerHTML = html;
+
+            if (totalPages > 1) {
+                pagination.style.display = 'flex';
+                pagination.innerHTML = `
+                    <button onclick="changeAllPage(${allPage - 1})" ${allPage === 0 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i> Anterior</button>
+                    <span>${allPage + 1} / ${totalPages}</span>
+                    <button onclick="changeAllPage(${allPage + 1})" ${allPage >= totalPages - 1 ? 'disabled' : ''}>Siguiente <i class="fa-solid fa-chevron-right"></i></button>
+                `;
+            } else {
+                pagination.style.display = 'none';
+            }
+        } else {
+            pagination.style.display = 'none';
+            if (filteredExpenses.length === 0) {
+                list.innerHTML = '<div class="empty-msg">No hay gastos en este período</div>';
+                return;
+            }
+            list.innerHTML = filteredExpenses.map(e => `
+                <div class="list-item">
+                    <div class="leading-icon"><i class="fa-solid fa-receipt"></i></div>
+                    <div class="content">
+                        <div class="title">${e.description}</div>
+                        <div class="subtitle"><i class="fa-regular fa-calendar"></i> ${fmtDateDisplay(e.date)} · <i class="fa-regular fa-clock"></i> ${e.time}</div>
+                    </div>
+                    <div class="trailing">S/. ${e.amount.toFixed(2)}</div>
+                </div>
+            `).join('');
+        }
+    }
+
+    function changeAllPage(page) {
+        allPage = page;
+        filterExpenses();
+    }
+
+    // ============ MODAL AMPLIADO ============
+    function openExpandModal() {
+        modalPage = 0;
+        document.getElementById('expandModal').classList.add('active');
+        document.body.classList.add('modal-open');
+        renderModalContent();
+    }
+
+    function closeExpandModal() {
+        document.getElementById('expandModal').classList.remove('active');
+        document.body.classList.remove('modal-open');
+        modalPage = 0;
+    }
+
+    function changeModalPage(page) {
+        modalPage = page;
+        renderModalContent();
+    }
+
+    function renderModalContent() {
+        const expenses = filteredExpenses;
+        const total = expenses.reduce((sum, e) => sum + e.amount, 0);
+        const label = document.getElementById('totalLabel').textContent;
+
+        document.getElementById('modalTitle').textContent = 'Detalle ampliado';
+        document.getElementById('modalTotalLabel').textContent = label;
+        document.getElementById('modalTotalVal').textContent = `S/. ${total.toFixed(2)}`;
+
+        const body = document.getElementById('modalBody');
+        const modalPagination = document.getElementById('modalPagination');
+
+        if (currentFilter === 'all') {
+            const grouped = groupByMonth(expenses);
+            const months = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+            const totalPages = Math.ceil(months.length / 2);
+            const startIdx = modalPage * 2;
+            const endIdx = Math.min(startIdx + 2, months.length);
+            const visibleMonths = months.slice(startIdx, endIdx);
+
+            if (visibleMonths.length === 0) {
+                body.innerHTML = '<div class="empty-msg">No hay gastos</div>';
+                modalPagination.style.display = 'none';
+                return;
+            }
+
+            let html = '';
+            visibleMonths.forEach(monthKey => {
+                const monthTotal = grouped[monthKey].reduce((sum, e) => sum + e.amount, 0);
+                html += `<div class="month-header">${getMonthName(monthKey)}<span class="total-text">TOTAL: S/. ${monthTotal.toFixed(2)}</span></div>`;
+                html += grouped[monthKey].map(e => `
+                    <div class="list-item">
+                        <div class="leading-icon"><i class="fa-solid fa-receipt"></i></div>
+                        <div class="content">
+                            <div class="title">${e.description}</div>
+                            <div class="subtitle"><i class="fa-regular fa-calendar"></i> ${fmtDateDisplay(e.date)} · <i class="fa-regular fa-clock"></i> ${e.time}</div>
+                        </div>
+                        <div class="trailing">S/. ${e.amount.toFixed(2)}</div>
+                    </div>
+                `).join('');
+            });
+            body.innerHTML = html;
+
+            if (totalPages > 1) {
+                modalPagination.style.display = 'flex';
+                modalPagination.innerHTML = `
+                    <button onclick="changeModalPage(${modalPage - 1})" ${modalPage === 0 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i> Anterior</button>
+                    <span>${modalPage + 1} / ${totalPages}</span>
+                    <button onclick="changeModalPage(${modalPage + 1})" ${modalPage >= totalPages - 1 ? 'disabled' : ''}>Siguiente <i class="fa-solid fa-chevron-right"></i></button>
+                `;
+            } else {
+                modalPagination.style.display = 'none';
+            }
+        } else {
+            modalPagination.style.display = 'none';
+            if (expenses.length === 0) {
+                body.innerHTML = '<div class="empty-msg">No hay gastos en este período</div>';
+                return;
+            }
+            body.innerHTML = expenses.map(e => `
+                <div class="list-item">
+                    <div class="leading-icon"><i class="fa-solid fa-receipt"></i></div>
+                    <div class="content">
+                        <div class="title">${e.description}</div>
+                        <div class="subtitle"><i class="fa-regular fa-calendar"></i> ${fmtDateDisplay(e.date)} · <i class="fa-regular fa-clock"></i> ${e.time}</div>
+                    </div>
+                    <div class="trailing">S/. ${e.amount.toFixed(2)}</div>
+                </div>
+            `).join('');
+        }
+    }
+
+    document.getElementById('expandModal').addEventListener('click', function(e) {
+        if (e.target === this) closeExpandModal();
+    });
+
+    // ============ ELIMINAR ============
+    function askDelete(id) {
+        pendingDel = id;
+        document.getElementById('confirmOverlay').classList.add('active');
+    }
+
+    function cancelDel() {
+        pendingDel = null;
+        document.getElementById('confirmOverlay').classList.remove('active');
+    }
+
+    async function confirmDel() {
+        if (pendingDel) {
+            try {
+                await db.collection("expenses").doc(pendingDel).delete();
+            } catch (e) {
+                console.log('Error al eliminar:', e.message);
+            }
+            allExpenses = allExpenses.filter(e => e.id !== pendingDel);
+            refreshAllViews();
+            pendingDel = null;
+        }
+        document.getElementById('confirmOverlay').classList.remove('active');
+    }
+
+    // ============ INICIAR ============
+    setTimeout(init, 500);
+</script>
+</body>
+</html>
